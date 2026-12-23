@@ -18,6 +18,35 @@ A linguagem está disponível em seu site oficial, [scala-lang.org](https://www.
 
 **Todos os códigos da atividade foram escritos em Scala.** O Docker foi utilizado para preparar o ambiente de execução, enquanto o SBT (Scala Build Tool) foi responsável pela compilação e execução do projeto.
 
+### Organização do projeto
+
+Os exemplos foram organizados em arquivos separados na pasta `src/main/scala/`:
+
+- `UmaThread.scala`: criação de uma thread;
+- `ArgumentosThread.scala`: passagem de argumentos para a função executada pela thread;
+- `MultiplasThreads.scala`: execução de cinco threads;
+- `Main.scala`: execução dos três exemplos em sequência.
+
+A estrutura do projeto é:
+
+```text
+.dockerignore
+.gitignore
+Dockerfile
+build.sbt
+project/
+    build.properties
+src/
+    main/
+        scala/
+            Main.scala
+            UmaThread.scala
+            ArgumentosThread.scala
+            MultiplasThreads.scala
+```
+
+### Configuração do ambiente
+
 O arquivo `build.sbt` recebeu a seguinte configuração:
 
 ```scala
@@ -28,7 +57,11 @@ name := "Projeto"
 version := "1.0"
 
 Compile / mainClass := Some("Main")
+
+Compile / run / fork := true
 ```
+
+A configuração `Compile / mainClass` define `Main` como o objeto principal para o comando `run`. A configuração `Compile / run / fork` permite executar a aplicação em um processo JVM separado do SBT.
 
 No arquivo `project/build.properties`, foi definida a versão do SBT:
 
@@ -47,22 +80,71 @@ ADD https://repo.maven.apache.org/maven2/org/scala-sbt/sbt-launch/1.9.7/sbt-laun
 
 COPY . .
 
-RUN java -jar /opt/sbt-launch.jar compile
+RUN java -Dfile.encoding=UTF-8 -jar /opt/sbt-launch.jar compile
 
-CMD ["java", "-jar", "/opt/sbt-launch.jar", "run"]
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsbt.log.noformat=true", "-jar", "/opt/sbt-launch.jar"]
+
+CMD ["run"]
 ```
 
-Os comandos para construir a imagem e executar o programa são:
+A imagem base fornece o Java 17. O Dockerfile baixa o inicializador do SBT, copia os arquivos do projeto e compila o código Scala durante a construção da imagem.
+
+O `ENTRYPOINT` configura a execução do SBT. O comando padrão `run` executa o objeto `Main`, mas pode ser substituído por `runMain` para executar cada exemplo individualmente.
+
+O arquivo `.dockerignore` evita copiar arquivos gerados pela compilação e os metadados do Git para a imagem:
+
+```text
+target/
+project/target/
+project/project/
+.git/
+```
+
+O arquivo `.gitignore` evita adicionar arquivos gerados e configurações de ferramentas ao controle de versão:
+
+```gitignore
+target/
+project/target/
+project/project/
+.bsp/
+.metals/
+```
+
+### Construção e execução
+
+Com o Docker funcionando, os comandos devem ser executados na pasta raiz do projeto, onde está o `Dockerfile`.
+
+Para construir a imagem:
 
 ```powershell
 docker build -t meu-scala .
 ```
 
+Para executar o exemplo de criação de uma thread:
+
+```powershell
+docker run --rm -it meu-scala "runMain UmaThread"
+```
+
+Para executar o exemplo de passagem de argumentos:
+
+```powershell
+docker run --rm -it meu-scala "runMain ArgumentosThread"
+```
+
+Para executar o exemplo de múltiplas threads:
+
+```powershell
+docker run --rm -it meu-scala "runMain MultiplasThreads"
+```
+
+Para executar os três exemplos em sequência:
+
 ```powershell
 docker run --rm -it meu-scala
 ```
 
-Cada exemplo a seguir corresponde a uma versão do arquivo `src/main/scala/Main.scala`. Após alterar esse arquivo, deve-se reconstruir a imagem para executar a versão atualizada.
+Após modificar os arquivos do projeto, é necessário reconstruir a imagem para executar a versão atualizada.
 
 ### Criando linhas de execução
 
@@ -70,8 +152,10 @@ Cada exemplo a seguir corresponde a uma versão do arquivo `src/main/scala/Main.
 
 Em Scala, uma thread pode ser criada utilizando `new Thread` e fornecendo uma tarefa por meio da interface `Runnable`. O método `run()` contém o código que será executado pela nova linha de execução.
 
+O arquivo `src/main/scala/UmaThread.scala` contém:
+
 ```scala
-object Main {
+object UmaThread {
   def minhaFuncao(): Unit = {
     println("Thread iniciada!")
     Thread.sleep(2000)
@@ -95,7 +179,7 @@ object Main {
 
 Nesse código Scala:
 
-- `object Main` define o objeto que contém o programa;
+- `object UmaThread` define o objeto que contém o primeiro exemplo;
 - `def minhaFuncao(): Unit` define uma função que não retorna um valor útil;
 - `new Thread` cria uma nova thread;
 - `run()` define a tarefa executada pela thread;
@@ -103,7 +187,7 @@ Nesse código Scala:
 - `Thread.sleep(2000)` pausa a thread atual por aproximadamente dois segundos;
 - `join()` faz a thread principal aguardar a conclusão da thread criada.
 
-A saída esperada é:
+A saída do programa é:
 
 ```text
 Thread iniciada!
@@ -119,8 +203,10 @@ Em Scala, podemos definir uma função com parâmetros e chamá-la dentro do mé
 
 No exemplo abaixo, a função `saudar` recebe um nome e a quantidade de mensagens que devem ser exibidas.
 
+O arquivo `src/main/scala/ArgumentosThread.scala` contém:
+
 ```scala
-object Main {
+object ArgumentosThread {
   def saudar(nome: String, vezes: Int): Unit = {
     for (i <- 1 to vezes) {
       println(s"Olá, $nome! (mensagem $i)")
@@ -144,7 +230,7 @@ Os parâmetros possuem tipos explícitos: `nome` é do tipo `String`, e `vezes` 
 
 O laço `for (i <- 1 to vezes)` percorre os números de 1 até a quantidade informada. Já a expressão `s"Olá, $nome! (mensagem $i)"` utiliza a interpolação de strings do Scala para inserir os valores das variáveis na mensagem.
 
-A saída esperada é:
+A saída do programa é:
 
 ```text
 Olá, Maria! (mensagem 1)
@@ -152,12 +238,16 @@ Olá, Maria! (mensagem 2)
 Olá, Maria! (mensagem 3)
 ```
 
+Esse exemplo cria uma única thread adicional, que executa a função e imprime três mensagens.
+
 ### Múltiplas linhas de execução
 
 Para implementar múltiplas threads em Scala, foi criada uma coleção com cinco objetos `Thread`. Cada thread executa a função `trabalhador`, recebendo um número de identificação entre 0 e 4.
 
+O arquivo `src/main/scala/MultiplasThreads.scala` contém:
+
 ```scala
-object Main {
+object MultiplasThreads {
   def trabalhador(numero: Int): Unit = {
     println(s"Trabalhador $numero começou")
     Thread.sleep(2000)
@@ -204,18 +294,18 @@ threads.foreach(_.join())
 
 faz a thread principal aguardar a conclusão de cada uma das threads criadas. Todas são iniciadas antes dessa espera.
 
-Uma saída possível é:
+Na execução realizada, as mensagens do programa apareceram nesta ordem:
 
 ```text
-Trabalhador 0 começou
-Trabalhador 2 começou
 Trabalhador 1 começou
-Trabalhador 3 começou
+Trabalhador 0 começou
 Trabalhador 4 começou
+Trabalhador 3 começou
+Trabalhador 2 começou
+Trabalhador 1 terminou
+Trabalhador 3 terminou
 Trabalhador 2 terminou
 Trabalhador 0 terminou
-Trabalhador 3 terminou
-Trabalhador 1 terminou
 Trabalhador 4 terminou
 Todos os trabalhadores terminaram!
 ```
@@ -223,6 +313,30 @@ Todos os trabalhadores terminaram!
 A ordem das mensagens pode variar entre as execuções, pois depende do escalonamento das threads pelo sistema operacional. A mensagem final, entretanto, somente aparece quando todas terminam.
 
 Esse exemplo demonstra a execução concorrente de tarefas em Scala. A execução em paralelo, com tarefas sendo processadas simultaneamente, depende dos recursos disponíveis e do escalonamento do sistema operacional.
+
+### Execução dos três exemplos em sequência
+
+O arquivo `src/main/scala/Main.scala` chama os três exemplos:
+
+```scala
+object Main {
+  def main(args: Array[String]): Unit = {
+    UmaThread.main(Array.empty[String])
+    ArgumentosThread.main(Array.empty[String])
+    MultiplasThreads.main(Array.empty[String])
+  }
+}
+```
+
+Cada chamada termina antes de a próxima começar, pois os exemplos utilizam `join()` para aguardar a conclusão de suas threads.
+
+## Validação da execução
+
+Os três exemplos foram executados individualmente em contêineres Docker e finalizaram com a indicação `[success]` do SBT.
+
+No primeiro exemplo, a thread principal aguardou a conclusão da thread criada. No segundo, a função recebeu os argumentos `"Maria"` e `3`, exibindo três mensagens. No terceiro, os cinco trabalhadores executaram suas tarefas, e a mensagem final apareceu somente após todos terminarem.
+
+Durante a execução pelo SBT, as mensagens dos programas apareceram acompanhadas do prefixo `[info]`. Esse prefixo foi omitido nos blocos de saída apresentados neste relatório para facilitar a leitura.
 
 ## Considerações finais
 
